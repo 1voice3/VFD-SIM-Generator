@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Universal VFD Simulator Template</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box}body{margin:0;font:14px system-ui,Arial;background:#12161c;color:#e6e9ee}
+header{padding:10px 16px;background:#1b222c;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+header h1{font-size:17px;margin:0;flex:1}button,select,input{font:inherit}
+button{background:#2d3a4b;color:#e6e9ee;border:1px solid #44566e;border-radius:5px;padding:5px 10px;cursor:pointer}
+button:hover{background:#3b4c63}button.p{background:#1d6fd1}button.g{background:#1f8a4c}button.r{background:#a8342f}
+input,select,textarea{background:#0d1117;color:#e6e9ee;border:1px solid #44566e;border-radius:5px;padding:4px 6px}
+nav{display:flex;gap:2px;background:#1b222c;padding:0 10px;flex-wrap:wrap}nav button{border-radius:5px 5px 0 0;border-bottom:0}nav button.on{background:#1d6fd1}
+main{padding:14px;max-width:1200px;margin:auto}section{display:none}section.on{display:block}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px}
+.card{background:#1b222c;border:1px solid #2d3a4b;border-radius:8px;padding:12px}.card h3{margin:0 0 8px;font-size:15px}
+.lcd{background:#9db88a;color:#1c2a14;font:700 18px/1.25 'Courier New',monospace;padding:10px;border-radius:6px;border:4px solid #333;white-space:pre;min-height:104px;box-shadow:inset 0 0 8px #0006}
+.keys{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{border-bottom:1px solid #2d3a4b;padding:4px 6px;text-align:left;vertical-align:top}
+th{position:sticky;top:0;background:#1b222c}.scroll{max-height:560px;overflow:auto}
+.tag{background:#2d3a4b;border-radius:4px;padding:1px 6px;font-size:12px}.warn{color:#ffb454}.bad{color:#ff6b6b}.ok{color:#5fd08a}
+.path{color:#7cc4ff;font-family:monospace;font-size:12px}pre{white-space:pre-wrap;margin:0}
+label{display:block;margin:6px 0}svg{background:#0d1117;border-radius:6px;width:100%}
+</style></head><body>
+<header><h1>Universal VFD Simulator Template <span id="drvName" class="tag">no document loaded</span></h1>
+<input type="file" id="fDocs" multiple accept=".txt,.md,.csv,.json,.pdf" hidden>
+<button class="p" onclick="fDocs.click()">Upload manual(s)</button>
+<button onclick="loadSample()">Load sample .txt</button>
+<button onclick="exportJSON()">Export JSON</button>
+<button onclick="fJson.click()">Import JSON</button><input type="file" id="fJson" accept=".json" hidden>
+<button class="g" onclick="saveSim()">Save this simulator</button></header>
+<nav id="tabs"></nav>
+<main>
+<section id="t-sim"><div class="grid">
+<div class="card"><h3>Drive keypad / display</h3><div class="lcd" id="lcd"></div>
+<div class="keys">
+<button onclick="key('MENU')">MENU</button><button onclick="key('UP')">▲</button><button onclick="key('ESC')">ESC</button><button onclick="key('ENTER')">ENTER</button>
+<button onclick="key('LEFT')">◄ -10</button><button onclick="key('DOWN')">▼</button><button onclick="key('RIGHT')">► +10</button><button class="r" onclick="key('RESET')">RESET</button>
+<button class="g" onclick="key('HAND')">HAND</button><button onclick="key('OFF')">OFF</button><button class="p" onclick="key('AUTO')">AUTO</button><button class="g" onclick="key('RUN')">RUN</button>
+<button class="r" onclick="key('STOP')">STOP</button></div>
+<p id="msg" class="warn"></p></div>
+<div class="card"><h3>Field I/O &amp; bypass</h3>
+<label id="bypRow">Bypass selector: <select id="bypSel"><option>DRIVE</option><option>OFF</option><option>BYPASS</option></select>
+ <span id="bypNote" class="tag"></span></label>
+<label><input type="checkbox" id="ioStart"> Start/run command (DI1, closes to +24V)</label>
+<label><input type="checkbox" id="ioSafe" checked> Safety / run-permissive contact closed</label>
+<label><input type="checkbox" id="ioD2"> DI2 (multi-speed bit 0)</label>
+<label><input type="checkbox" id="ioD3"> DI3 (multi-speed bit 1)</label>
+<label>AI1 speed pot <span id="ai1v"></span><input type="range" id="ioAI1" min="0" max="100" value="50" style="width:100%"></label>
+<label><input type="checkbox" id="autoPV" checked> Simulate process (PID feedback follows drive output)</label>
+<label>AI2 feedback sensor (manual) <span id="ai2v"></span><input type="range" id="ioAI2" min="0" max="100" value="40" style="width:100%"></label>
+<h3>Live values</h3><table id="live"></table></div></div></section>
+
+<section id="t-search"><div class="card"><h3>Search entire uploaded document set</h3>
+<input id="q" placeholder="parameter, fault code, warning, terminal, keyword..." style="width:70%" oninput="doSearch()"> <span id="qc"></span>
+<div class="scroll" id="qres"></div></div></section>
+
+<section id="t-par"><div class="card"><h3>Parameter list</h3>
+<input id="pf" placeholder="filter" oninput="renderParams()"> <select id="pg" onchange="renderParams()"></select>
+<button onclick="resetDefaults()">Restore defaults</button><div class="scroll" id="ptab"></div></div></section>
+
+<section id="t-wire"><div class="grid"><div class="card" style="grid-column:1/-1"><h3>Low-voltage wiring diagram (built from uploaded terminals)</h3><div id="wsvg"></div></div>
+<div class="card"><h3>Terminal list</h3><div class="scroll" id="wtab"></div></div>
+<div class="card"><h3>Wire steps</h3><div id="wsteps">Run "Wire it for me" in the Wizards tab.</div></div></div></section>
+
+<section id="t-wiz"><div class="grid"><div class="card"><h3>Application</h3>
+<label>Control type <select id="app"><option value="speed">General speed (analog / keypad)</option><option value="multi">Multi-speed (binary DI presets)</option><option value="pid">PID (duct static, CHW/HW loop, etc.)</option></select></label>
+<label>Motor FLA (A) <input id="wFla" type="number" value="10" step="0.1"></label>
+<label>Min Hz <input id="wMin" type="number" value="20"> Max Hz <input id="wMax" type="number" value="60"></label>
+<label>Accel/Decel (s) <input id="wRamp" type="number" value="30"></label>
+<label>Presets Hz (multi) <input id="wPre" value="20,30,45,60"></label>
+<label>PID setpoint (%) <input id="wSp" type="number" value="50"> Kp <input id="wKp" type="number" value="1" step="0.1" style="width:70px"> Ti(s) <input id="wKi" type="number" value="10" style="width:70px"></label>
+<button class="p" onclick="wireIt()">Wire it for me</button> <button class="g" onclick="programIt()">Program it for me</button></div>
+<div class="card"><h3>Program log</h3><div class="scroll" id="plog">Nothing programmed yet.</div></div></div></section>
+
+<section id="t-svc"><div class="card"><h3>Service call simulator</h3>
+<button class="p" onclick="startCall()">New service call</button> <button onclick="clearCall()">End call</button>
+<div id="svc"></div></div></section>
+
+<section id="t-data"><div class="grid"><div class="card"><h3>Loaded documents</h3><div id="docs">None</div></div>
+<div class="card"><h3>Saved simulators</h3><div id="saved"></div></div>
+<div class="card" style="grid-column:1/-1"><h3>Parse report</h3><pre id="rep"></pre></div></div></section>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+const TABS=[['sim','Simulator'],['search','Search'],['par','Parameters'],['wire','Wiring'],['wiz','Wizards'],['svc','Service calls'],['data','Docs / Saves']];
+$('#tabs').innerHTML=TABS.map(t=>`<button id="b-${t[0]}" onclick="tab('${t[0]}')">${t[1]}</button>`).join('');
+function tab(n){TABS.forEach(t=>{$('#t-'+t[0]).classList.toggle('on',t[0]===n);$('#b-'+t[0]).classList.toggle('on',t[0]===n)});if(n==='wire')renderWiring();if(n==='par')renderParams();if(n==='data')renderData()}
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let S=null,DOCS=[];
+let st={},nav={scr:'home',i:0,grp:null,par:null,old:0};
+const cfg0=()=>({app:'speed',wired:false,presets:[20,30,45,60],sp:50,kp:1,ti:10,fla:10,min:20,max:60,ramp:30});
+const num=v=>{const n=parseFloat(v);return isNaN(n)?0:n};
+function freshState(){st={sel:'DRIVE',mode:'OFF',run:false,hz:0,ref:0,amps:0,volts:0,dc:0,fault:null,log:[],hand:{run:false,ref:30},pv:30,integ:0,msg:'',svc:null,cfg:S?.cfg||cfg0(),mhz:0,maxes:0};nav={scr:'home',i:0,grp:null,par:null,old:0}}
+/* ---------- parsing ---------- */
+const PARAM_RE=/^([A-Za-z]{0,3}[-.]?\d{1,2}[-.]\d{1,3}|[A-Za-z]{1,2}\d{3,4}|\d{2,4}\.\d{1,2}|\d{3,4})\s*[:\-–\t ]\s*(.+)$/;
+const FAULT_RE=/^([A-Za-z]{0,4}[-]?\d{1,4})\s*[:\-–\t ]\s*(.+)$/;
+const TERM_RE=/^(TB\d?-?\d+|X\d+[:.]\d+|(?:DI|DO|AI|AO|RO|R\d|S\d|DIN|AIN|AOUT|COM|GND|\+?24V|\+?10V|\+?V|ACOM|DCOM|P24|FWD|REV|STF|STR|RUN|CM|VI|II|FM|NO|NC)\w*)\s*[:\-–\t ]\s*(.+)$/i;
+function termType(id,d){const s=id+' '+d;if(/^(AO|FM)|analog out/i.test(s))return'AO';if(/^(AI|VI|II|AIN)|analog in|0-?10 ?V|4-?20 ?m?A/i.test(s))return'AI';if(/relay|^(R\d|RO|NO|NC)|contact out|fault out/i.test(s))return'RELAY';if(/^(DI|S\d|DIN|FWD|REV|STF|STR|RUN)|digital in|start|stop|multi-?function in/i.test(s))return'DI';if(/10 ?V|24 ?V/i.test(s))return'PWR';if(/com|gnd|0 ?V/i.test(s))return'COM';return'OTHER'}
+function parseDocs(docs){
+ const m={name:'Generic VFD',bypass:false,params:[],faults:[],terms:[],lines:[],cfg:cfg0(),roles:{},warn:[]};
+ let grp='General',sec='param',last=null,lastKind='';
+ const seen=new Set();
+ docs.forEach(d=>d.text.split(/\r?\n/).forEach((raw,i)=>{
+  const t=raw.trim();if(!t)return;
+  let x;
+  if(x=t.match(/^\[(\w+)\]\s*(.*)$/)){
+   const tag=x[1].toUpperCase(),f=x[2].split('|').map(s=>s.trim());
+   if(tag==='DRIVE')f.forEach(kv=>{const [k,...v]=kv.split('=');const val=v.join('=').trim();if(/name/i.test(k))m.name=val;if(/bypass/i.test(k))m.bypass=/y|t|1/i.test(val)});
+   else if(tag==='GROUP'){grp=f[0]}
+   else if(tag==='PARAM')m.params.push({id:f[0],name:f[1]||f[0],min:f[2]===''||f[2]==null?null:num(f[2]),max:f[3]===''||f[3]==null?null:num(f[3]),def:f[4]||'0',unit:f[5]||'',desc:f.slice(6).join(' | '),group:grp,doc:d.name,line:i+1});
+   else if(tag==='FAULT')m.faults.push({code:f[0],name:f[1]||'',cause:f[2]||'',fix:f[3]||'',doc:d.name,line:i+1,type:/warn/i.test(f[4]||'')?'Warning':'Fault'});
+   else if(tag==='TERM')m.terms.push({id:f[0],label:f[1]||f[0],type:(f[2]||termType(f[0],f[1])).toUpperCase(),desc:f.slice(3).join(' | ')});
+   m.lines.push({doc:d.name,n:i+1,t,grp});return}
+  m.lines.push({doc:d.name,n:i+1,t,grp});
+  const isHead=/^(#+\s|(chapter|section|group|menu|table)\s+[\w.\-]+)|^[A-Z][A-Z0-9 \/&\-]{5,60}:?$|^.{3,60}:$/i.test(t)&&!PARAM_RE.test(t);
+  if(isHead){const h=t.replace(/^#+\s*/,'').replace(/:$/,'');
+   if(/fault|alarm|error|warning|trouble/i.test(h))sec='fault';else if(/terminal|wiring|control i\/o|connection/i.test(h))sec='term';else if(/param/i.test(h)||/group|menu/i.test(h)){sec='param';grp=h}
+   else if(sec==='param')grp=h;last=null;return}
+  if(sec==='fault'){
+   const c=t.match(/^(cause|reason|possible cause)s?\s*[:\-]\s*(.*)/i),r=t.match(/^(remedy|action|fix|solution|corrective action)s?\s*[:\-]\s*(.*)/i);
+   if(c&&last&&lastKind==='f'){last.cause+=c[2];return}if(r&&last&&lastKind==='f'){last.fix+=r[2];return}
+   if(x=t.match(FAULT_RE)){const o={code:x[1],name:x[2].split(/\s{2,}|\t| - /)[0],cause:'',fix:'',doc:d.name,line:i+1,type:/warn/i.test(t)?'Warning':'Fault'};const rest=x[2];const cc=rest.match(/cause[s]?\s*[:\-]\s*([^.]*)/i);if(cc)o.cause=cc[1];const rr=rest.match(/(remedy|action|fix)\s*[:\-]\s*(.*)/i);if(rr)o.fix=rr[2];m.faults.push(o);last=o;lastKind='f';return}
+   if(last&&lastKind==='f'){last.cause+=(last.cause?' ':'')+t;return}return}
+  if(sec==='term'&&(x=t.match(TERM_RE))){m.terms.push({id:x[1],label:x[1],type:termType(x[1],x[2]),desc:x[2]});return}
+  if(x=t.match(PARAM_RE)){
+   const rest=x[2];const nm=rest.split(/\s{2,}|\t| - | – |: /)[0].replace(/\b(range|default).*$/i,'').trim();
+   const rg=rest.match(/(-?\d+(?:\.\d+)?)\s*(?:to|~|–|—|-)\s*(-?\d+(?:\.\d+)?)/);const df=rest.match(/default[:\s=]*(-?[\w.]+)/i);const un=rest.match(/\b(Hz|A|V|s|sec|%|min|rpm|kW|hp)\b/);
+   const key=x[1]+'|'+grp;if(seen.has(key)&&m.params.some(p=>p.id===x[1]&&p.group===grp))return;seen.add(key);
+   const p={id:x[1],name:nm||x[1],min:rg?num(rg[1]):null,max:rg?num(rg[2]):null,def:df?df[1]:'0',unit:un?un[1]:'',desc:rest,group:grp,doc:d.name,line:i+1};m.params.push(p);last=p;lastKind='p';return}
+  if(last&&lastKind==='p'&&t.length<300)last.desc+=' '+t;
+ }));
+ m.params.forEach(p=>{p.opts={};const re=/(\d+)\s*[=:]\s*([^,;=\n]+?)(?=\s*(?:[,;]|\b\d+\s*[=:]|$))/g;let o;while(o=re.exec(p.desc))p.opts[o[1]]=o[2].trim();if(!Object.keys(p.opts).length)delete p.opts;p.dflt=num(p.def);p.val=p.dflt});
+ if(!m.terms.length){m.warn.push('No terminals found - generic terminal block used for wiring diagram.');m.terms=[['+24V','+24 VDC supply','PWR'],['+10V','+10 VDC ref supply','PWR'],['COM','Common','COM'],['DI1','Digital input 1 - Start','DI'],['DI2','Digital input 2','DI'],['DI3','Digital input 3','DI'],['DI4','Digital input 4 - Run permissive','DI'],['AI1','Analog input 1 (0-10V)','AI'],['AI2','Analog input 2 (4-20mA)','AI'],['AO1','Analog output 1','AO'],['RO1','Relay 1 (fault)','RELAY']].map(a=>({id:a[0],label:a[1],type:a[2],desc:'generic',generic:true}))}
+ if(!m.params.length)m.warn.push('No parameters detected - use the tagged [PARAM] format (see template .txt) or convert the manual with an LLM.');
+ if(!m.faults.length)m.warn.push('No faults detected - service calls use generic faults.');
+ if(!m.bypass&&docs.some(d=>/bypass/i.test(d.text)))m.bypass=true;
+ return m}
+const ROLES={accel:/accel/i,decel:/decel/i,minHz:/min(imum)?\s*(freq|speed|hz)/i,maxHz:/max(imum)?\s*(freq|speed|hz)/i,fla:/(motor.*(rated|nameplate|full|fla|current|amp))|(rated.*current)/i,runSrc:/(start|run|command).*(source|select|mode|location)|(source|select).*(start|run|command)/i,refSrc:/(ref|speed|freq).*(source|select)|(source|select).*(ref|speed|freq)/i,pidEn:/pid.*(enable|mode|select|config)|process.*(enable|mode)/i,pidSet:/(pid|process).*(setpoint|set.?point|\bsp\b)/i,kp:/(pid|process).*(prop|gain|kp)|\bproportional/i,ki:/(integral|\bki\b|i.?time)/i};
+function assignRoles(){S.roles={};for(const k in ROLES)S.roles[k]=S.params.find(p=>ROLES[k].test(p.name))||null;S.presets=S.params.filter(p=>/(preset|multi.?(step|speed)|step|fixed|jog).*(speed|freq)/i.test(p.name)).slice(0,8)}
+const rv=(k,d)=>S.roles[k]?num(S.roles[k].val):d;
+const optText=p=>p.opts&&p.opts[p.val]!=null?p.opts[p.val]:String(p.val);
+function pickOpt(p,re,neg){if(!p||!p.opts)return null;for(const k in p.opts)if(re.test(p.opts[k])&&!(neg&&neg.test(p.opts[k])))return num(k);return null}
+/* ---------- file loading ---------- */
+async function readPdf(f){if(!window.pdfjsLib){await new Promise((r,j)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';s.onload=r;s.onerror=j;document.head.appendChild(s)});pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'}
+ const pdf=await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise;let out='';
+ for(let p=1;p<=pdf.numPages;p++){const c=await(await pdf.getPage(p)).getTextContent();let y=null,line='';c.items.forEach(it=>{const yy=Math.round(it.transform[5]);if(y!==null&&Math.abs(yy-y)>2){out+=line.trim()+'\n';line=''}y=yy;line+=it.str+' '});out+=line.trim()+'\n'}return out}
+$('#fDocs').onchange=async e=>{const docs=[];for(const f of e.target.files){try{docs.push({name:f.name,text:/\.pdf$/i.test(f.name)?await readPdf(f):await f.text()})}catch(err){alert('Could not read '+f.name+': '+err)}}
+ if(docs.length){DOCS=docs;build()}e.target.value=''};
+async function loadSample(){try{const r=await fetch('sample_vfd_template.txt');DOCS=[{name:'sample_vfd_template.txt',text:await r.text()}];build()}catch(e){alert('Place sample_vfd_template.txt next to index.html (and serve via a local server), or use Upload.')}}
+function build(){S=parseDocs(DOCS);S.docs=DOCS.map(d=>d.name);assignRoles();freshState();$('#drvName').textContent=S.name;$('#bypRow').style.display=S.bypass?'block':'none';initAll()}
+function initAll(){const gs=[...new Set(S.params.map(p=>p.group))];$('#pg').innerHTML='<option value="">All groups</option>'+gs.map(g=>`<option>${esc(g)}</option>`).join('');renderParams();renderWiring();renderData();render();doSearch()}
+/* ---------- simulation ---------- */
+const findFault=re=>S.faults.find(f=>re.test(f.name+' '+f.code))||null;
+function trip(f,fb){st.fault=f||{code:fb[0],name:fb[1],cause:fb[2]||'',fix:fb[3]||''};st.run=false;st.hz=0;st.log.unshift(st.fault.code+' '+st.fault.name)}
+function tick(dt){if(!S)return;const io={start:$('#ioStart').checked,safe:$('#ioSafe').checked,d2:$('#ioD2').checked,d3:$('#ioD3').checked,ai1:+$('#ioAI1').value,ai2:+$('#ioAI2').value,auto:$('#autoPV').checked};
+ const maxHz=rv('maxHz',60)||60,minHz=rv('minHz',0),acc=Math.max(.1,rv('accel',10)),dec=Math.max(.1,rv('decel',10)),fla=rv('fla',10)||10;st.maxHz=maxHz;
+ $('#ai1v').textContent=(io.ai1/10).toFixed(1)+' V';$('#ai2v').textContent=(4+io.ai2*.16).toFixed(1)+' mA';
+ const sel=S.bypass?$('#bypSel').value:'DRIVE';st.sel=sel;st.msg='';
+ if(sel==='BYPASS'){const cmd=io.safe&&(st.mode==='HAND'?st.hand.run:st.mode==='AUTO'?io.start:false);st.run=cmd;st.mhz+=((cmd?60:0)-st.mhz)*Math.min(1,dt*(cmd?1.2:.6));st.hz=0;st.ref=0;st.amps=cmd?fla*(.55+.3*st.mhz/60):0;st.volts=cmd?460:0;st.dc=0;if(!io.safe)st.msg='Bypass: safety open';return}
+ st.mhz=0;if(sel==='OFF'){st.run=false;st.hz=0;st.amps=0;st.volts=0;st.dc=0;return}
+ st.dc=650;let cmd=false;
+ const runTerm=!S.roles.runSrc||/term|ext|di|remote|2.?wire|3.?wire|io/i.test(optText(S.roles.runSrc))||st.cfg.wired&&!S.roles.runSrc;
+ const refTerm=!S.roles.refSrc||/analog|ai|term|ext|0.?10|4.?20|remote/i.test(optText(S.roles.refSrc));
+ const pidOn=(S.roles.pidEn&&/pid|enable|\bon\b|yes/i.test(optText(S.roles.pidEn))&&!/disab|\boff\b|^no/i.test(optText(S.roles.pidEn)))||(!S.roles.pidEn&&st.cfg.app==='pid'&&st.cfg.wired);
+ if(!io.safe&&st.mode!=='OFF'){st.msg='Run permissive open';cmd=false}
+ else if(st.mode==='HAND')cmd=st.hand.run;else if(st.mode==='AUTO'){if(runTerm)cmd=io.start;else{cmd=st.hand.run;st.msg='AUTO: run src not terminal'}}
+ if(st.fault)cmd=false;
+ let ref=0;
+ if(st.mode==='HAND'||(st.mode==='AUTO'&&!refTerm&&!pidOn))ref=st.hand.ref;
+ else if(st.mode==='AUTO'){
+  if(pidOn){const sp=S.roles.pidSet?rv('pidSet',50):st.cfg.sp,kp=S.roles.kp?rv('kp',1):st.cfg.kp,ti=S.roles.ki?rv('ki',10):st.cfg.ti;
+   const err=sp-st.pv;if(cmd){st.integ+=ti>0?kp*err/ti*dt*100/100:0;st.integ=Math.max(-100,Math.min(100,st.integ))}else st.integ=0;
+   const out=Math.max(0,Math.min(100,kp*err+st.integ+ (cmd?0:0)));ref=minHz+out/100*(maxHz-minHz);st.pidOut=out;st.sp=sp}
+  else if(st.cfg.app==='multi'&&st.cfg.wired){const idx=(io.d2?1:0)+(io.d3?2:0);const arr=S.presets.length>=4?S.presets.map(p=>num(p.val)):st.cfg.presets;ref=arr[idx]||0}
+  else ref=minHz+io.ai1/100*(maxHz-minHz)}
+ ref=Math.max(minHz,Math.min(maxHz,ref));st.ref=ref;
+ const tgt=cmd?ref:0;const up=maxHz/acc*dt,dn=maxHz/dec*dt;
+ if(st.hz<tgt)st.hz=Math.min(tgt,st.hz+up);else st.hz=Math.max(tgt,st.hz-dn);
+ if(cmd&&acc<2&&st.hz>5&&!st.fault)trip(findFault(/over.?current|\boc\b/i),['OC','Overcurrent','Accel time too short','Increase accel time']);
+ const r=st.hz/maxHz;st.run=cmd;st.volts=460*Math.min(1,st.hz/60);st.amps=st.hz>0?fla*(.25+.65*r*r):0;
+ const plantTgt=io.auto?Math.min(100,st.hz/maxHz*100*1.0):io.ai2;if(io.auto)st.pv+=(plantTgt-st.pv)*Math.min(1,.15*dt);else st.pv=io.ai2;
+ if(st.fault&&st.svc){}
+}
+function live(){const rows=[['Mode',st.sel==='DRIVE'?st.mode:st.sel+' / '+st.mode],['Command',st.run?'RUN':'STOP'],['Output Hz',st.hz.toFixed(1)],['Reference Hz',st.ref.toFixed(1)],['Motor amps',st.amps.toFixed(1)],['Output volts',st.volts.toFixed(0)],['DC bus V',st.dc],['PID PV / SP %',st.pv.toFixed(1)+' / '+(st.sp??'-')],['Bypass motor Hz',st.mhz.toFixed(1)],['Fault',st.fault?st.fault.code+' '+st.fault.name:'none']];$('#live').innerHTML=rows.map(r=>`<tr><td>${r[0]}</td><td>${esc(r[1])}</td></tr>`).join('')}
+/* ---------- keypad / LCD ---------- */
+const groups=()=>[...new Set(S.params.map(p=>p.group))];
+function items(){if(nav.scr==='menu')return['Monitor','Parameters','Fault Log','Active Fault'];if(nav.scr==='groups')return groups();if(nav.scr==='params')return S.params.filter(p=>p.group===nav.grp);if(nav.scr==='flog')return st.log.length?st.log:['(empty)'];return[]}
+function key(k){if(!S)return;const L=items();
+ if(k==='HAND'){st.mode='HAND';return}if(k==='OFF'){st.mode='OFF';st.hand.run=false;return}if(k==='AUTO'){st.mode='AUTO';return}
+ if(k==='RUN'){if(st.mode==='HAND'||st.mode==='AUTO')st.hand.run=true;else st.msg='Press HAND/AUTO first';return}
+ if(k==='STOP'){st.hand.run=false;return}
+ if(k==='RESET'){if(st.fault){if(st.svc&&!st.svc.fixed){st.msg='Fault persists';setTimeout(()=>{},0);flash('Fault persists - cause not corrected')}else{st.fault=null}}return}
+ if(k==='MENU'){nav.scr='menu';nav.i=0;return}
+ if(nav.scr==='edit'){const p=nav.par;const st1=p.opts?1:((p.max!=null&&p.min!=null&&p.max-p.min>100)||Number.isInteger(p.dflt)&&!/\./.test(p.def)?1:.1);
+  if(k==='UP'||k==='RIGHT')p.val=clamp(p,+(num(p.val)+st1*(k==='RIGHT'?10:1)).toFixed(3));if(k==='DOWN'||k==='LEFT')p.val=clamp(p,+(num(p.val)-st1*(k==='LEFT'?10:1)).toFixed(3));
+  if(k==='ESC'){p.val=nav.old;nav.scr='params'}if(k==='ENTER')nav.scr='params';return}
+ if(nav.scr==='home'){if(k==='UP'||k==='RIGHT')st.hand.ref=Math.min(st.maxHz||60,st.hand.ref+(k==='RIGHT'?10:1));if(k==='DOWN'||k==='LEFT')st.hand.ref=Math.max(0,st.hand.ref-(k==='LEFT'?10:1));return}
+ if(k==='UP')nav.i=(nav.i-1+L.length)%L.length;if(k==='DOWN')nav.i=(nav.i+1)%L.length;
+ if(k==='ESC'){nav.scr={menu:'home',groups:'menu',params:'groups',flog:'menu'}[nav.scr]||'home';nav.i=0}
+ if(k==='ENTER'){if(nav.scr==='menu'){const s=L[nav.i];if(s==='Monitor')nav.scr='home';else if(s==='Parameters'){nav.scr='groups';nav.i=0}else if(s==='Fault Log'){nav.scr='flog';nav.i=0}else{nav.scr='home'}}
+  else if(nav.scr==='groups'){nav.grp=L[nav.i];nav.scr='params';nav.i=0}
+  else if(nav.scr==='params'){nav.par=L[nav.i];nav.old=nav.par.val;nav.scr='edit'}}}
+const clamp=(p,v)=>{if(p.opts){const ks=Object.keys(p.opts).map(Number);return Math.max(Math.min(...ks),Math.min(Math.max(...ks),v))}if(p.min!=null&&p.max!=null&&p.max>p.min)return Math.max(p.min,Math.min(p.max,v));return v};
+function flash(t){$('#msg').textContent=t;setTimeout(()=>{if($('#msg').textContent===t)$('#msg').textContent=''},3500)}
+const pad=(s,n=22)=>String(s).slice(0,n);
+function render(){if(!S){$('#lcd').textContent='Upload a manual or load\nthe sample .txt to begin.';return}
+ let l=[];const L=items();
+ if(nav.scr==='home'){const m=st.sel==='BYPASS'?'BYPASS':st.mode;l=[`${m} ${st.run?'RUN ':'STOP'}${st.fault?' FAULT':''}`,`Out ${st.hz.toFixed(1)}Hz Ref ${st.ref.toFixed(1)}`,`${st.amps.toFixed(1)}A  ${st.volts.toFixed(0)}V  DC${st.dc}`,st.fault?`${st.fault.code} ${st.fault.name}`:(st.msg||(st.mode==='HAND'?'Hand ref '+st.hand.ref+'Hz':''))]}
+ else if(nav.scr==='edit'){const p=nav.par;l=['EDIT '+p.id,pad(p.name),'Value: '+p.val+' '+p.unit,p.opts?pad(optText(p)):(p.min!=null?`[${p.min}..${p.max}] def ${p.def}`:'def '+p.def)]}
+ else{const title={menu:'MAIN MENU',groups:'PARAMETER GROUPS',params:'GRP '+(nav.grp||''),flog:'FAULT LOG'}[nav.scr];const w=Math.max(0,Math.min(nav.i-1,L.length-3));l=[pad(title)];for(let k=w;k<w+3&&k<L.length;k++){const it=L[k];const t=typeof it==='string'?it:it.id+' '+it.name+(nav.scr==='params'?'':'');l.push((k===nav.i?'>':' ')+pad(t,21))}}
+ $('#lcd').textContent=l.join('\n');
+ live()}
+/* ---------- parameters tab ---------- */
+function renderParams(){if(!S)return;const f=$('#pf').value.toLowerCase(),g=$('#pg').value;
+ const rows=S.params.map((p,i)=>[p,i]).filter(([p])=>(!g||p.group===g)&&(!f||(p.id+p.name+p.desc).toLowerCase().includes(f)));
+ $('#ptab').innerHTML='<table><tr><th>ID</th><th>Name</th><th>Value</th><th>Range</th><th>Default</th><th>Definition / menu path</th></tr>'+rows.slice(0,600).map(([p,i])=>`<tr><td>${esc(p.id)}</td><td>${esc(p.name)}</td><td>${p.opts?`<select onchange="S.params[${i}].val=+this.value;render()">${Object.keys(p.opts).map(k=>`<option value="${k}" ${k==p.val?'selected':''}>${k}=${esc(p.opts[k])}</option>`).join('')}</select>`:`<input type="number" style="width:90px" value="${p.val}" step="any" onchange="S.params[${i}].val=clamp(S.params[${i}],+this.value);render()">`} ${esc(p.unit)}</td><td>${p.min!=null?p.min+' - '+p.max:'-'}</td><td>${esc(p.def)}</td><td>${esc(p.desc.slice(0,260))}<div class="path">MENU > Parameters > ${esc(p.group)} > ${esc(p.id)}</div></td></tr>`).join('')+'</table>'+(rows.length>600?'<p>Showing first 600 - filter to narrow.</p>':'')}
+function resetDefaults(){S.params.forEach(p=>p.val=p.dflt);renderParams();render()}
+/* ---------- search ---------- */
+function doSearch(){if(!S)return;const q=$('#q').value.trim().toLowerCase();if(!q){$('#qres').innerHTML='';$('#qc').textContent='';return}
+ const hit=s=>s.toLowerCase().includes(q);let h='';let n=0;
+ S.params.forEach((p,i)=>{if(hit(p.id+' '+p.name+' '+p.desc)){n++;h+=`<div class="card"><b>${esc(p.id)} ${esc(p.name)}</b> <span class="tag">Parameter</span><div class="path">MENU > Parameters > ${esc(p.group)} > ${esc(p.id)} ${esc(p.name)}</div>${esc(p.desc.slice(0,300))}<br><button onclick="goParam(${i})">Show on display</button> <small>${esc(p.doc)} line ${p.line}</small></div>`}});
+ S.faults.forEach((f,i)=>{if(hit(f.code+' '+f.name+' '+f.cause+' '+f.fix)){n++;h+=`<div class="card"><b class="bad">${esc(f.code)} ${esc(f.name)}</b> <span class="tag">${f.type||'Fault'}</span><div class="path">Display shows: ${esc(f.code)} ${esc(f.name)} | MENU > Fault Log > ${esc(f.code)}</div>Cause: ${esc(f.cause)}<br>Fix: ${esc(f.fix)}<br><button onclick="goFault(${i})">Simulate this fault</button></div>`}});
+ S.terms.forEach(t=>{if(hit(t.id+' '+t.desc+' '+t.label)){n++;h+=`<div class="card"><b>${esc(t.id)}</b> <span class="tag">Terminal ${t.type}</span> ${esc(t.desc)}<div class="path">Control terminal block > ${esc(t.id)}</div></div>`}});
+ const ls=S.lines.filter(l=>hit(l.t)).slice(0,60);ls.forEach(l=>{n++;h+=`<div class="card"><span class="tag">Text</span> <small>${esc(l.doc)} line ${l.n} | section: ${esc(l.grp)}</small><br>${esc(l.t.slice(0,300))}</div>`});
+ $('#qc').textContent=n+' result(s)';$('#qres').innerHTML=h||'No matches.'}
+function goParam(i){const p=S.params[i];nav={scr:'edit',i:0,grp:p.group,par:p,old:p.val};tab('sim');render()}
+function goFault(i){const f=S.faults[i];st.fault=f;st.run=false;st.hz=0;st.log.unshift(f.code+' '+f.name);nav.scr='home';tab('sim')}
+/* ---------- wiring ---------- */
+const T=t=>S.terms.filter(x=>x.type===t);
+function renderWiring(){if(!S)return;
+ const pw=S.terms.filter(t=>t.type==='PWR'),p24=pw.find(t=>/24/.test(t.id+t.desc))||pw[0],p10=pw.find(t=>/10/.test(t.id+t.desc))||pw[1]||pw[0],com=T('COM')[0]||{id:'COM'},di=T('DI'),ai=T('AI'),ro=T('RELAY');
+ const app=st.cfg?.app||'speed',w=[];const add=(dev,a,b)=>w.push({dev,a,b});
+ if(di[0])add('Start/Stop contact (BAS or hand switch)',p24?.id||'+24V',di[0].id);
+ if(S.bypass&&di.length>3)add('Bypass safety / run-permissive (NC chain: smoke, freeze, hi-limit)',p24?.id||'+24V',di[di.length-1].id);
+ else if(S.bypass&&di[1])add('Bypass safety / run-permissive',p24?.id||'+24V',di[1].id);
+ if(app==='speed'&&ai[0]){add('Speed pot / BAS 0-10V (+)',p10?.id||'+10V',ai[0].id);add('Speed pot wiper / BAS signal',ai[0].id,ai[0].id);add('Speed pot / BAS (-)',com.id,com.id)}
+ if(app==='multi'){if(di[1])add('Speed select 1 (BAS relay)',p24?.id||'+24V',di[1].id);if(di[2])add('Speed select 2 (BAS relay)',p24?.id||'+24V',di[2].id)}
+ if(app==='pid'&&(ai[1]||ai[0])){const a=ai[1]||ai[0];add('4-20 mA transmitter (+24V loop)',p24?.id||'+24V',a.id);add('Transmitter return',a.id,com.id)}
+ if(ro[0])add('Fault / running status to BAS',ro[0].id,ro[0].id);
+ st.wires=w;
+ const used=[...new Set(w.flatMap(x=>[x.a,x.b]))];const H=Math.max(300,S.terms.length*26+60);let svg=`<svg viewBox="0 0 900 ${H}" height="${H}">`;
+ svg+=`<text x="470" y="20" fill="#7cc4ff">${esc(S.name)} - control terminal block</text>`;
+ S.terms.forEach((t,i)=>{const y=40+i*26;svg+=`<rect x="470" y="${y-12}" width="190" height="22" fill="${used.includes(t.id)?'#1d6fd1':'#2d3a4b'}" rx="3"/><text x="478" y="${y+3}" fill="#fff" font-size="12">${esc(t.id)} ${esc(t.desc.slice(0,22))}</text><circle cx="470" cy="${y}" r="4" fill="#ffb454"/>`});
+ w.forEach((x,i)=>{const ti=S.terms.findIndex(t=>t.id===x.b);if(ti<0)return;const y=40+ti*26,dy=40+i*Math.max(24,(H-60)/Math.max(1,w.length));const cc=/Start|Bypass/.test(x.dev)?'#ff6b6b':'#5fd08a';
+  svg+=`<rect x="20" y="${dy-11}" width="300" height="22" fill="#1b222c" stroke="${cc}" rx="3"/><text x="26" y="${dy+4}" fill="#e6e9ee" font-size="11">${esc(x.dev.slice(0,48))}</text><polyline points="320,${dy} 400,${dy} 440,${y} 470,${y}" fill="none" stroke="${cc}" stroke-width="2"/>`;if(x.a!==x.b)svg+=`<text x="330" y="${dy-4}" fill="#aaa" font-size="10">from ${esc(x.a)}</text>`});
+ svg+='</svg>';$('#wsvg').innerHTML=svg;
+ $('#wtab').innerHTML='<table><tr><th>Terminal</th><th>Type</th><th>Function</th></tr>'+S.terms.map(t=>`<tr><td>${esc(t.id)}</td><td>${t.type}</td><td>${esc(t.desc)}</td></tr>`).join('')+'</table>'+(S.terms[0]?.generic?'<p class="warn">Generic terminal block - manual terminals were not detected.</p>':'');
+ $('#wsteps').innerHTML=w.length?'<ol>'+w.map(x=>`<li>${esc(x.dev)}: ${x.a===x.b?'land on <b>'+esc(x.b)+'</b>':'<b>'+esc(x.a)+'</b> &rarr; <b>'+esc(x.b)+'</b>'}</li>`).join('')+'</ol>':'Run "Wire it for me".';}
+function wireIt(){if(!S)return alert('Load a manual first');st.cfg.app=$('#app').value;st.cfg.wired=true;$('#ioStart').checked=false;$('#ioSafe').checked=true;renderWiring();tab('wire')}
+/* ---------- program it ---------- */
+function programIt(){if(!S)return alert('Load a manual first');const c=st.cfg;c.app=$('#app').value;c.wired=true;c.fla=+$('#wFla').value;c.min=+$('#wMin').value;c.max=+$('#wMax').value;c.ramp=+$('#wRamp').value;c.presets=$('#wPre').value.split(',').map(Number);c.sp=+$('#wSp').value;c.kp=+$('#wKp').value;c.ti=+$('#wKi').value;
+ const log=[];const set=(role,val,why,optRe,neg)=>{const p=S.roles[role];if(!p){log.push([role,'-','-',why,'Not found in manual - using sim default']);return}
+  let v=val;if(optRe){const o=pickOpt(p,optRe,neg);if(o==null){log.push([p.id+' '+p.name,'-','-',why,'No matching option text - set manually']);return}v=o}
+  const old=p.val;p.val=clamp(p,v);log.push([p.id+' '+p.name,old,p.val+(p.opts?' ('+optText(p)+')':''),why,'OK'])};
+ set('fla',c.fla,'Motor nameplate FLA');set('minHz',c.min,'Minimum speed (HVAC min airflow / lubrication)');set('maxHz',c.max,'Maximum speed');set('accel',c.ramp,'Accel ramp');set('decel',c.ramp,'Decel ramp');
+ set('runSrc',null,'Run command from terminals (BAS/start contact)',/term|ext|di|remote|2.?wire|io/i,/keypad|panel|local/i);
+ if(c.app==='speed')set('refSrc',null,'Speed reference from analog input AI1',/analog|ai1|ai|term|ext|0.?10/i,/keypad|panel|local|pid/i);
+ if(c.app==='multi'){set('refSrc',null,'Reference from preset / multi-step speeds',/preset|multi|step|digital|fixed/i,/keypad|panel/i);S.presets.forEach((p,i)=>{if(c.presets[i]!=null){const o=p.val;p.val=clamp(p,c.presets[i]);log.push([p.id+' '+p.name,o,p.val,'Preset '+(i+1)+' (DI2/DI3 binary)','OK'])}});if(!S.presets.length)log.push(['Preset speeds','-',c.presets.join(', ')+' Hz','No preset params in manual - sim uses wizard values','Info'])}
+ if(c.app==='pid'){set('pidEn',null,'Enable PID / process control',/pid|enable|\bon\b|yes/i,/disab|\boff\b|^no/i);set('refSrc',null,'Reference from PID controller',/pid|process/i);set('pidSet',c.sp,'Setpoint %');set('kp',c.kp,'Proportional gain');set('ki',c.ti,'Integral time (s)')}
+ $('#plog').innerHTML='<table><tr><th>Parameter</th><th>Was</th><th>Now</th><th>Reason</th><th>Status</th></tr>'+log.map(r=>`<tr>${r.map(x=>`<td>${esc(x)}</td>`).join('')}</tr>`).join('')+'</table>';
+ renderParams();renderWiring();render();flash('Programmed: '+c.app.toUpperCase()+'. Go to Simulator, press AUTO and close the start switch.')}
+/* ---------- service calls ---------- */
+const CHECKS=[['Read display & fault log',/.^/,''],['Check incoming voltage / phases',/input|supply|phase|under|over.?volt|line|power/i,'supply'],['Meg / ohm motor & cable',/motor|ground|insulat|short|stall|cable|load/i,'motor'],['Inspect control terminals & wiring',/wir|terminal|loose|connect|signal|input|contact|sensor|permissive|interlock/i,'term'],['Review parameters',/param|setting|accel|decel|config|limit|setup|program/i,'param'],['Check cooling / filters / ambient',/temp|heat|fan|cool|filter|thermal|ambient|airflow/i,'cool'],['Check bypass contactor / overload',/bypass|contactor|overload|interlock/i,'byp']];
+const GEN=[{code:'F01',name:'Overcurrent',cause:'Accel time too short or motor/cable short',fix:'Increase accel time and megger motor'},{code:'F02',name:'Overvoltage',cause:'Decel time too short for load inertia',fix:'Increase decel time'},{code:'F03',name:'Undervoltage',cause:'Low incoming supply voltage or loose input phase',fix:'Tighten input terminals and verify supply'},{code:'F04',name:'Drive overtemperature',cause:'Clogged heat sink, failed cooling fan, high ambient temperature',fix:'Clean heat sink and replace fan'},{code:'F05',name:'Loss of analog signal',cause:'Broken or loose control wiring on 4-20 mA input',fix:'Repair signal wiring and verify transmitter'}];
+function startCall(){if(!S)return alert('Load a manual first');const pool=S.faults.length?S.faults:GEN;const f=pool[Math.floor(Math.random()*pool.length)];
+ const comp=['Fan is not running and the space is hot.','Customer says the drive shut down this morning.','BAS shows drive offline; display is flashing.','Pump tripped twice overnight, tenant is complaining.'][Math.floor(Math.random()*4)];
+ const others=pool.filter(x=>x!==f&&x.fix).sort(()=>Math.random()-.5).slice(0,3).map(x=>x.fix);const opts=[f.fix||'Correct the cause: '+f.cause,...others,'Replace the drive'].sort(()=>Math.random()-.5);
+ st.svc={f,comp,opts,fixed:false,found:[],tries:0};st.fault=f;st.run=false;st.hz=0;st.log.unshift(f.code+' '+f.name);if(S.bypass)$('#bypSel').value='DRIVE';renderSvc()}
+function clearCall(){st.svc=null;st.fault=null;$('#svc').innerHTML='';render()}
+function doCheck(i){const s=st.svc,c=CHECKS[i];const abn=i===0?true:c[1].test(s.f.cause+' '+s.f.fix+' '+s.f.name);
+ const txt=i===0?`Display: ${s.f.code} ${s.f.name}`:abn?'ABNORMAL - '+(s.f.cause||s.f.name):'Reads normal.';s.found[i]=txt;renderSvc()}
+function fix(i){const s=st.svc;s.tries++;const correct=s.opts[i]===(s.f.fix||'Correct the cause: '+s.f.cause);if(correct){s.fixed=true;st.fault=null;s.res='Correct! Fault cleared after '+s.tries+' attempt(s). Press RESET on the keypad if still showing.'}else s.res='That did not clear the problem: "'+s.opts[i]+'". Fault persists.';renderSvc();render()}
+function renderSvc(){const s=st.svc;if(!s)return;$('#svc').innerHTML=`<p><b>Complaint:</b> ${esc(s.comp)}</p><p>Drive display: <b class="bad">${esc(s.f.code)} ${esc(s.f.name)}</b> (full detail in Search tab)</p><h4>Diagnostics</h4>`+CHECKS.map((c,i)=>`<div><button onclick="doCheck(${i})">${c[0]}</button> <span class="${s.found[i]&&s.found[i].startsWith('ABN')?'bad':''}">${esc(s.found[i]||'')}</span></div>`).join('')+'<h4>Choose repair</h4>'+s.opts.map((o,i)=>`<div><button onclick="fix(${i})" ${s.fixed?'disabled':''}>${esc(o)}</button></div>`).join('')+`<p class="${s.fixed?'ok':'warn'}">${esc(s.res||'')}</p>`}
+/* ---------- JSON / save ---------- */
+function snapshot(){return{version:1,saved:new Date().toISOString(),name:S.name,bypass:S.bypass,docs:S.docs,params:S.params,faults:S.faults,terms:S.terms,lines:S.lines,cfg:st.cfg,warn:S.warn}}
+function exportJSON(){if(!S)return alert('Nothing to export');const b=new Blob([JSON.stringify(snapshot(),null,1)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=(S.name||'vfd').replace(/\W+/g,'_')+'_sim.json';a.click()}
+function loadSnap(o){S={name:o.name,bypass:o.bypass,docs:o.docs||[],params:o.params,faults:o.faults||[],terms:o.terms||[],lines:o.lines||[],cfg:o.cfg||cfg0(),roles:{},warn:o.warn||[]};assignRoles();freshState();$('#drvName').textContent=S.name;$('#bypRow').style.display=S.bypass?'block':'none';initAll()}
+$('#fJson').onchange=async e=>{try{loadSnap(JSON.parse(await e.target.files[0].text()))}catch(err){alert('Bad JSON: '+err)}e.target.value=''};
+function saveSim(){if(!S)return alert('Load a manual first');const n=prompt('Name this saved simulator:',S.name);if(!n)return;const all=JSON.parse(localStorage.getItem('vfdsims')||'{}');all[n]=snapshot();try{localStorage.setItem('vfdsims',JSON.stringify(all));renderData();flash('Saved "'+n+'". Also use Export JSON for a portable backup.')}catch(e){alert('Browser storage full - use Export JSON instead.')}}
+function renderData(){$('#docs').innerHTML=S?S.docs.map(esc).join('<br>')+`<p>${S.params.length} parameters, ${S.faults.length} faults, ${S.terms.length} terminals, ${S.lines.length} searchable lines</p>`:'None';
+ $('#rep').textContent=S?(S.warn.join('\n')||'Parsed without warnings.')+'\nRoles mapped: '+Object.entries(S.roles).map(([k,v])=>k+'='+(v?v.id:'none')).join(', ')+'\nPreset-speed params: '+S.presets.map(p=>p.id).join(', '):'';
+ const all=JSON.parse(localStorage.getItem('vfdsims')||'{}');$('#saved').innerHTML=Object.keys(all).map(k=>`<div><b>${esc(k)}</b> <button onclick="loadSaved('${esc(k).replace(/'/g,"\\'")}')">Load</button> <button class="r" onclick="delSaved('${esc(k).replace(/'/g,"\\'")}')">Delete</button></div>`).join('')||'None saved yet.'}
+function loadSaved(k){loadSnap(JSON.parse(localStorage.getItem('vfdsims'))[k])}
+function delSaved(k){const a=JSON.parse(localStorage.getItem('vfdsims'));delete a[k];localStorage.setItem('vfdsims',JSON.stringify(a));renderData()}
+let last=performance.now();setInterval(()=>{const n=performance.now(),dt=Math.min(.5,(n-last)/1000);last=n;if(S){tick(dt);render()}},100);
+tab('sim');render();
+</script></body></html>

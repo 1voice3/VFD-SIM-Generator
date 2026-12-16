@@ -1,0 +1,47 @@
+# SAMPLE TEMPLATE - tagged format. Replace with data from your drive's manual.
+# Tip: paste any manual chapter into an LLM with: "Convert to this tagged format" and upload the result.
+# Free-form manual text also works (parameter lines like "P1.01 Accel Time  Range 0.1-600 s Default 30") but tagged is most reliable.
+# Tags: [DRIVE] name=..|bypass=yes   [GROUP] name   [PARAM] id|name|min|max|default|unit|description
+#       [FAULT] code|name|cause|remedy|Fault-or-Warning   [TERM] id|label|type(DI/AI/AO/RELAY/PWR/COM)|description
+
+[DRIVE] name=Sample HVAC Drive (training)|bypass=yes
+
+[GROUP] 1 Quick Start
+[PARAM] 1.01|Motor Rated Current|0.1|999|10|A|Motor nameplate FLA. Overload protection is based on this value.
+[PARAM] 1.02|Minimum Frequency|0|120|0|Hz|Lowest output frequency while running.
+[PARAM] 1.03|Maximum Frequency|20|120|60|Hz|Highest output frequency.
+[PARAM] 1.04|Acceleration Time|0.1|600|10|s|Time to ramp from 0 to max frequency.
+[PARAM] 1.05|Deceleration Time|0.1|600|10|s|Time to ramp from max frequency to 0.
+[PARAM] 1.06|Start Command Source|0|2|0||0=Keypad, 1=Terminals 2-wire, 2=Serial comm
+[PARAM] 1.07|Speed Reference Source|0|3|0||0=Keypad, 1=Analog AI1, 2=Preset speeds, 3=PID output
+
+[GROUP] 2 Preset Speeds
+[PARAM] 2.01|Preset Speed 1|0|120|20|Hz|Selected when DI2=0 and DI3=0.
+[PARAM] 2.02|Preset Speed 2|0|120|30|Hz|Selected when DI2=1 and DI3=0.
+[PARAM] 2.03|Preset Speed 3|0|120|45|Hz|Selected when DI2=0 and DI3=1.
+[PARAM] 2.04|Preset Speed 4|0|120|60|Hz|Selected when DI2=1 and DI3=1.
+
+[GROUP] 3 PID Control
+[PARAM] 3.01|PID Mode|0|1|0||0=Disabled, 1=Enabled
+[PARAM] 3.02|PID Setpoint|0|100|50|%|Process setpoint as percent of sensor range.
+[PARAM] 3.03|PID Proportional Gain|0|100|1|x|Proportional gain.
+[PARAM] 3.04|PID Integral Time|0|600|10|s|Integral time. 0 disables integral action.
+
+[FAULT] F01|Overcurrent|Accel time too short, motor or cable short, locked rotor|Increase accel time; megger motor and cable|Fault
+[FAULT] F02|Overvoltage|Decel time too short for load inertia|Increase decel time|Fault
+[FAULT] F03|Undervoltage|Low incoming supply voltage or loose input phase|Tighten input terminals and verify supply voltage|Fault
+[FAULT] F04|Drive Overtemperature|Clogged heat sink, failed cooling fan, high ambient temperature|Clean heat sink, replace fan, improve ventilation|Fault
+[FAULT] F05|Loss of Analog Signal|Broken or loose 4-20 mA wiring, failed transmitter|Repair signal wiring and verify transmitter output|Fault
+[FAULT] A01|Bypass Interlock Open|Smoke, freeze or high-limit safety contact open on run-permissive input|Clear safety condition and verify interlock wiring|Warning
+
+[TERM] +24V|+24 VDC supply|PWR|24 VDC for dry contacts and loop power
+[TERM] +10V|+10 VDC reference|PWR|10 VDC supply for speed potentiometer
+[TERM] COM|Common|COM|Analog and digital common
+[TERM] DI1|Start|DI|Start/stop command
+[TERM] DI2|Preset bit 0|DI|Multi-speed select bit 0
+[TERM] DI3|Preset bit 1|DI|Multi-speed select bit 1
+[TERM] DI4|Run permissive|DI|Safety interlock input (NC chain)
+[TERM] AI1|Speed ref|AI|0-10 V speed reference
+[TERM] AI2|Feedback|AI|4-20 mA PID feedback
+[TERM] AO1|Output freq|AO|0-10 V output frequency
+[TERM] RO1|Fault relay|RELAY|Form C relay, fault/running status to BAS
